@@ -32,6 +32,7 @@ from analysis_tools.params import params, derived_params
 # ---------------------------------------------------------------
 
 SL_FIT_LINE_WIDTH = 3
+SUPER_FIT_LINE_WIDTH = 2
 MUON_LINE_WIDTH = 2
 
 @mpl.rc_context({'font.family': 'sans-serif', 'font.size': 14})
@@ -171,6 +172,8 @@ $\\phi=({phi * params.rad_to_deg:.1f}\\pm{err_phi * params.rad_to_deg:.1f})^\\ci
                 residual_texts.append(f"SL {segment['sl']}: {segment['residual']:+.1f} mm")
             sl_fit_label = "SL pattern fit\n(fit $-$ global track: " + ", ".join(residual_texts) + ")"
 
+            super_z_range = np.linspace(min(layer_z) - params._plot_z_margin * 1.5, max(layer_z) + params._plot_z_margin * 1.5, 1000)
+
             ### full chamber view (left) and zoom to the track (right)
             for i_view in range(2):
                 ax = axes[i_orient][i_view]
@@ -185,11 +188,11 @@ $\\theta={muon['sim_theta'] * params.rad_to_deg:.1f}^\\circ$
 $\\phi={muon['sim_phi'] * params.rad_to_deg:.1f}^\\circ$"""
                     sim_track = dt_chamber_utils.muon_track_position(orient=orient, z=z_range, x0=muon["sim_x0"], y0=muon["sim_y0"], z0=muon["sim_z0"],
                                                             theta=muon["sim_theta"], phi=muon["sim_phi"])
-                    ax.plot(sim_track, z_range, linewidth=1, color="black", label=sim_label, linestyle="--", zorder=7)
+                    ax.plot(sim_track, z_range, linewidth=1, color="black", label=sim_label, linestyle="--", zorder=9)
                 if orient == "phi":
-                    super_track = dt_chamber_utils.track_position_in_chamber(super_x_ref, super_z_ref, super_fit["x0" + sfx], super_fit["tan_alpha" + sfx], z_range)
+                    super_track = dt_chamber_utils.track_position_in_chamber(super_x_ref, super_z_ref, super_fit["x0" + sfx], super_fit["tan_alpha" + sfx], super_z_range)
                     super_label = f"Super fit (SL 1 + SL 3):\n$v_d=({super_vd:.1f}\\pm{super_err_vd:.1f})$ um/ns, $\\chi^2/N_{{df}}={super_fit['chi2/ndf' + sfx]:.2f}$"
-                    ax.plot(super_track, z_range, color="tab:blue", linewidth=1.5, linestyle=":", label=super_label, zorder=8)
+                    ax.plot(super_track, super_z_range, color="blue", linewidth=SUPER_FIT_LINE_WIDTH, linestyle=":", label=super_label, zorder=8)
                 for j in range(len(segments)):
                     segment = segments[j]
                     # only the first segment gets a legend entry
@@ -197,7 +200,7 @@ $\\phi={muon['sim_phi'] * params.rad_to_deg:.1f}^\\circ$"""
                         segment_label = sl_fit_label
                     else:
                         segment_label = None
-                    ax.plot(segment["x"], segment["z"], color="tab:red", linewidth=SL_FIT_LINE_WIDTH, label=segment_label, zorder=4)
+                    ax.plot(segment["x"], segment["z"], color="tab:red", linewidth=SL_FIT_LINE_WIDTH, label=segment_label, zorder=10, linestyle="--")
                     ax.fill_betweenx(x1=segment["x"] - segment["err_x"], x2=segment["x"] + segment["err_x"], y=segment["z"], color="tab:red", alpha=0.2, zorder=3)
                 ax.set_ylim(np.amin(z_range), np.amax(z_range))
                 if orient == "phi":
@@ -215,7 +218,7 @@ $\\phi={muon['sim_phi'] * params.rad_to_deg:.1f}^\\circ$"""
                 if zoom:
                     x_center = np.mean(track)
                     ax.set_xlim(x_center - args.zoom_width / 2, x_center + args.zoom_width / 2)
-                    ax.set_title(f"zoom to the track ({args.zoom_width:g} mm wide)")
+                    ax.set_title(f"Zoomed view") # ({args.zoom_width:g} mm wide)
                     ax.legend(prop={"size": 11}, fancybox=False, framealpha=0.9, loc="center left", bbox_to_anchor=(1.01, 0.5))
                 else:
                     ax.set_xlim(lo - 100, hi + 100)
