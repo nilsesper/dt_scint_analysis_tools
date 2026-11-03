@@ -9,6 +9,9 @@ import numpy as np
 from analysis_tools.utils.root_utils import log
 from analysis_tools.utils import plot_utils
 import matplotlib as mpl
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+from matplotlib.ticker import ScalarFormatter
 
 from analysis_tools.utils import data_utils, hist_utils, muon_utils, root_utils, timestamp_utils
 from analysis_tools.utils import dt_chamber_utils
@@ -17,6 +20,13 @@ from analysis_tools.params import params
 # ---------------------------------------------------------------
 
 MUON_KEYS = ["x0", "y0", "z0", "theta", "phi", "ts"]
+
+### colorbar with scientific notation for large numbers
+def add_colorbar(fig, ax, im_obj, label):
+    formatter = ScalarFormatter(useMathText=True)
+    formatter.set_powerlimits([-3, 3])
+    cbar = fig.colorbar(im_obj, ax=ax, fraction=0.05, format=formatter)
+    cbar.set_label(label)
 
 @mpl.rc_context({'font.family': 'sans-serif', 'font.size': 16})
 def main():
@@ -149,6 +159,7 @@ def main():
         dimuons["vertex_x_alpha_x"][i] = dt_muons["x0"][idx1] + (dt_muons["x0"][idx2] - dt_muons["x0"][idx1]) / (np.tan(alpha_x[idx1]) - np.tan(alpha_x[idx2])) * np.tan(alpha_x[idx1])
         dimuons["vertex_y_alpha_y"][i] = dt_muons["y0"][idx1] + (dt_muons["y0"][idx2] - dt_muons["y0"][idx1]) / (np.tan(alpha_y[idx1]) - np.tan(alpha_y[idx2])) * np.tan(alpha_y[idx1])
     delta_ts *= 0.78 # convert to ns
+    n_dimuons = data_utils.length(dimuons)
 
     ### apply additional cuts on dimuons
     # min_dimuon_xy_separation = 100 # mm
@@ -184,6 +195,30 @@ def main():
         full_range=True, log_scale=False, bin_unit="mm", edges=vertex_xy_edges)
     plot_utils.plot_histogram(dimuons["vertex_y_alpha_y"], "dimuon_vertex_y_alpha_y", args, xlabel="$y_\\text{vertex}$ (from $\\alpha_y$) [mm]",
         full_range=True, log_scale=False, bin_unit="mm", edges=vertex_xy_edges)
+
+    ### X-Z and Y-Z projections of the tracks through the chamber
+    sl_z_coord = dt_chamber_utils.superlayers_range(dt_chamber_utils.Z)
+    for orient, slice_name in [("phi", "xz"), ("theta", "yz")]:
+        if slice_name == "xz":
+            vertex_x_name = "vertex_x_alpha_x"
+            vertex_z_name = "vertex_z_alpha_x"
+        else:
+            vertex_x_name = "vertex_y_alpha_y"
+            vertex_z_name = "vertex_z_alpha_y"
+        vertex_z_bins = (vertex_z_edges[:-1] + vertex_z_edges[1:]) / 2
+        pos_vertex_hist2d, _, _ = np.histogram2d(x=dimuons[vertex_z_name], y=dimuons[vertex_x_name], bins=(vertex_z_edges, vertex_xy_edges))
+        fig, ax = plt.subplots(1, 1, figsize=(14, 12))
+        im_obj = ax.imshow(X=pos_vertex_hist2d, origin="lower", extent=[vertex_xy_edges[0], vertex_xy_edges[-1], vertex_z_edges[0], vertex_z_edges[-1]], aspect="auto")
+        plot_utils.draw_chamber(ax, orient, cell_colors=None, wires=False, transparent=True)
+        ax.set_title(f"Dimuon vertex positions, ${slice_name[0]}$-$z$ projection ({n_dimuons} dimuon events)")
+        ax.set_xlabel(f"${slice_name[0]}$ [mm]")
+        ax.set_ylabel("$z$ [mm]")
+        add_colorbar(fig, ax, im_obj, f"Vertices per bin")
+        legend_handles = [patches.Patch(edgecolor="white", facecolor="none")]
+        legend_labels = ["Chamber geometry"]
+        ax.legend(legend_handles, legend_labels, prop={"size": 11}, loc="lower center", ncols=2, fancybox=False, framealpha=params._legend_alpha, facecolor="gray")
+        fig.tight_layout()
+        plot_utils.save_figure(fig, f"dimuon_vertex_{slice_name}", args)
 
 
 if __name__ == "__main__":

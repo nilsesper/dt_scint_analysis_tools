@@ -13,6 +13,8 @@ from analysis_tools.utils import plot_utils
 plot_utils.setup_backend(show_plots="--show_plots" in sys.argv)
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+import matplotlib.patches as patches
+from matplotlib.ticker import ScalarFormatter
 
 from analysis_tools.utils import data_utils, hist_utils, muon_utils, root_utils, timestamp_utils, dt_fit_utils
 from analysis_tools.utils import dt_chamber_utils
@@ -24,6 +26,13 @@ theta_sl = dt_chamber_utils.theta_superlayer()
 phi_sl_1, phi_sl_2 = dt_chamber_utils.phi_superlayers()
 
 script_prefix = "dt_wireprop"
+
+### colorbar with scientific notation for large numbers
+def add_colorbar(fig, ax, im_obj, label):
+    formatter = ScalarFormatter(useMathText=True)
+    formatter.set_powerlimits([-3, 3])
+    cbar = fig.colorbar(im_obj, ax=ax, fraction=0.05, format=formatter)
+    cbar.set_label(label)
 
 @mpl.rc_context({'font.family': 'sans-serif', 'font.size': 16})
 def main():
@@ -43,6 +52,17 @@ def main():
     log("loading done")
     if n_sl_fits == 0:
         raise RuntimeError("No sl fits found in the input file.")
+
+    ### add absolute position information into the sl fits (along the superlayer-sensitive axis)
+    sl_fits["glob_x"] = np.zeros(n_sl_fits, dtype=np.float64)
+    sl_fits["glob_z"] = np.zeros(n_sl_fits, dtype=np.float64)
+    for i in range(n_sl_fits):
+        sl_id = int(sl_fits["sl"][i])
+        ref_y, ref_z = dt_chamber_utils.wire_position(sl_id, 3, int(sl_fits["wi3"][i]))
+        glob_z = ref_z
+        glob_x = dt_chamber_utils.track_position_in_chamber(ref_y, ref_z, sl_fits["x0"][i], sl_fits["tan_alpha"][i], glob_z)
+        sl_fits["glob_x"][i] = glob_x
+        sl_fits["glob_z"][i] = glob_z
 
     ### divide by superlayer
     sl_fits_per_sl = { sl: data_utils.cut_data(data=sl_fits, conditions=[("sl","==",sl)], silent=True) for sl in range(1,4) }
@@ -124,6 +144,78 @@ def main():
     # log(f"  sl bottom / sl top: {n_isolated_closeby[sl_bottom] / n_isolated_closeby[sl_top]}")
     # log(f"  sl mid / sl top: {n_isolated_closeby[sl_mid] / n_isolated_closeby[sl_top]}")
     # log(f"  sl bottom / sl mid: {n_isolated_closeby[sl_bottom] / n_isolated_closeby[sl_mid]}")
+
+    ###################################
+    ### di-sl-fit event analysis per superlayer
+    ###################################
+
+    # vertex_z_edges = np.linspace(-2000, 9000, 50)
+    # vertex_xy_edges = np.linspace(-2000, 4000, 50)
+    vertex_z_edges = np.linspace(-1000, 4000, 50)
+    vertex_xy_edges = np.linspace(-1000, 3000, 50)
+
+    ### collect and analyze di-sl-fit events in each superlayer individually
+    dislfits = {}
+    dislfit_keys = ["idx1", "idx2", "delta_alpha", "delta_x", "delta_ts", "vertex_z", "vertex_x", ]
+    isolated_closeby_indices_2fits = {}
+    n_isolated_closeby_2fits = {}
+    n_dislfits = {}
+    for sl in range(1,4):
+        isolated_closeby_indices_2fits[sl] = []
+
+        ### choose only groups of 2 sl fits in short time, not more
+        for idcs in isolated_closeby_indices[sl]:
+            if len(idcs) != 2:
+                continue
+            isolated_closeby_indices_2fits[sl].append(idcs)
+        n_isolated_closeby_2fits[sl] = len(isolated_closeby_indices_2fits[sl])
+
+        dislfits[sl] = {k: np.zeros(n_isolated_closeby_2fits[sl]) for k in dislfit_keys}
+
+        ### calculate dislfit information and analyze them
+        # the ideas are taken from the following diploma thesis from aachen: https://web.physik.rwth-aachen.de/user/hebbeker/theses/mameghani_diploma.pdf
+        for i, idcs in enumerate(isolated_closeby_indices_2fits[sl]):
+            idx1 = idcs[0]
+            idx2 = idcs[1]
+            dislfits[sl]["idx1"][i] = idx1
+            dislfits[sl]["idx2"][i] = idx2
+            alpha1 = np.arctan(sl_fits_per_sl[sl]["tan_alpha"][idx1])
+            alpha2 = np.arctan(sl_fits_per_sl[sl]["tan_alpha"][idx2])
+            dislfits[sl]["delta_alpha"][i] = alpha2 - alpha1
+            dislfits[sl]["delta_x"][i] = sl_fits_per_sl[sl]["glob_x"][idx2] - sl_fits_per_sl[sl]["glob_x"][idx1]
+            dislfits[sl]["delta_ts"][i] = (sl_fits_per_sl[sl]["t0"][idx2] - sl_fits_per_sl[sl]["t0"][idx1]) * 0.78 # convert to ns
+            dislfits[sl]["vertex_z"][i] = (sl_fits_per_sl[sl]["glob_x"][idx2] - sl_fits_per_sl[sl]["glob_x"][idx1]) / (np.tan(alpha1) - np.tan(alpha2)) + sl_fits_per_sl[sl]["glob_z"][idx1]
+            dislfits[sl]["vertex_x"][i] = sl_fits_per_sl[sl]["glob_x"][idx1] + (sl_fits_per_sl[sl]["glob_x"][idx2] - sl_fits_per_sl[sl]["glob_x"][idx1]) / (np.tan(alpha1) - np.tan(alpha2)) * np.tan(alpha1)
+        n_dislfits[sl] = data_utils.length(dislfits[sl])
+
+        ### plot vertices
+        ### X-Z and Y-Z projections of the tracks through the chamber
+        sl_z_coord = dt_chamber_utils.superlayers_range(dt_chamber_utils.Z)
+        for orient, slice_name in [("phi", "xz"), ("theta", "yz")]:
+            if slice_name == "xz":
+                if sl not in [1,3]:
+                    continue
+            else:
+                if sl not in [2]:
+                    continue
+            vertex_z_bins = (vertex_z_edges[:-1] + vertex_z_edges[1:]) / 2
+            pos_vertex_hist2d, _, _ = np.histogram2d(x=dislfits[sl]["vertex_z"], y=dislfits[sl]["vertex_x"], bins=(vertex_z_edges, vertex_xy_edges))
+            fig, ax = plt.subplots(1, 1, figsize=(14, 12))
+            im_obj = ax.imshow(X=pos_vertex_hist2d, origin="lower", extent=[vertex_xy_edges[0], vertex_xy_edges[-1], vertex_z_edges[0], vertex_z_edges[-1]], aspect="auto")
+            plot_utils.draw_chamber(ax, orient, cell_colors=None, wires=False, transparent=True)
+            ax.set_title(f"SL{sl} difit vertex positions, ${slice_name[0]}$-$z$ projection ({n_dislfits[sl]} difit events)")
+            ax.set_xlabel(f"${slice_name[0]}$ [mm]")
+            ax.set_ylabel("$z$ [mm]")
+            add_colorbar(fig, ax, im_obj, f"Vertices per bin")
+            legend_handles = [patches.Patch(edgecolor="white", facecolor="none")]
+            legend_labels = ["Chamber geometry"]
+            ax.legend(legend_handles, legend_labels, prop={"size": 11}, loc="lower center", ncols=2, fancybox=False, framealpha=params._legend_alpha, facecolor="gray")
+            fig.tight_layout()
+            plot_utils.save_figure(fig, f"dislfit_sl{sl}_vertex_{slice_name}", args)
+
+    ###################################
+    ### analysis of di-sl-fits in both phi superlayers and rate comparison
+    ###################################
 
     ### try to match isolated sl fits in top phi superlayer with sl fits in bottom phi superlayer
     t0_tolerance = params._muon_tgroup_tolerance
