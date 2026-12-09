@@ -54,7 +54,7 @@ def analyze_residuals(residual, position, position_label, residual_label, n_bins
     bin_width = np.diff(edges)[0]
     bins = (edges[:-1] + edges[1:]) / 2
     mean, sigma = binned_mean(residual, position, edges)
-
+    
     ### plot distribution
     fig, ax = plt.subplots()
     ax.errorbar(bins, mean, yerr=sigma, xerr=np.diff(edges)/4, linestyle="", marker=".")
@@ -142,6 +142,10 @@ def main():
     all_positions = np.concatenate(positions)
     plot_utils.plot_histogram(all_residuals, f"{script_prefix}_residuals", args, xlabel="Fit residual $T_{ly} - T_{ly}^\\text{fit}$ of all layers [ns]",
                                 title=None, scale=plot_utils.TS_UNIT_NS, bin_unit="ns")
+
+    log("all residuals:")
+    log(f"  mean = {np.mean(all_residuals)}")
+    log(f"  std = {np.std(all_residuals, ddof=1)}")
 
     analyze_residuals(
         residual=all_residuals,
