@@ -70,6 +70,12 @@ def superlayer_box(sl):
     superlayer = hardware.DT_CHAMBER["sls"][sl]
     return tuple(superlayer["pos"]), tuple(superlayer["size"])
 
+### position of the wire of a cell = center of the cell box: (position along the measured axis of the superlayer, z) in mm
+def wire_position(sl, ly, wi):
+    low, size = cell_box(sl, ly, wi)
+    axis = measured_axis(sl)
+    return low[axis] + size[axis] / 2, low[Z] + size[Z] / 2
+
 # -----------------------------------------
 # cell numbers: one number per cell, the same convention everywhere
 # -----------------------------------------

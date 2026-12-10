@@ -18,3 +18,11 @@ MAX_DRIFT_DISTANCE_MM = 42 / 2
 
 # largest drift time (TU): half a cell at the drift velocity of the pattern window (21 mm / 45 um/ns = 466.7 ns = 597.3 TU)
 MAX_DRIFT_TIME_TU = (MAX_DRIFT_DISTANCE_MM * 1e3 / DRIFT_VELOCITY_PATTERN_WINDOW_UM_PER_NS) / timestamp_format.TU_NS
+
+### drift velocity in mm per TU
+def velocity_mm_per_tu(velocity_um_per_ns):
+    return velocity_um_per_ns * 1e-3 * timestamp_format.TU_NS
+
+### drift time of the largest drift distance (half a cell) at this drift velocity (TU); 54.5 um/ns: 385 ns = 493 TU
+def max_drift_time_tu(velocity_um_per_ns):
+    return MAX_DRIFT_DISTANCE_MM / velocity_mm_per_tu(velocity_um_per_ns)
