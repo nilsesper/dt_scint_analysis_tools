@@ -6,12 +6,11 @@
 # (geometry/dt_chamber.py). All other dumpfile hits (other boards, e.g. the scintillator, and OBDT channels without a
 # cell) are left out.
 #
-#     channels = dt_hit.channel_table()                                  # once: (ro_ch, ch) -> cell
-#     dt_hits = dt_hit.dt_hits_from_dumpfile_hits(dumpfile_hits, first_idx, channels)
+#     dt_hits = dt_hit.dt_hits_from_dumpfile_hits(dumpfile_hits, channels)    # without idx
+#     dt_hits = dt_hit.with_idx(dt_hits, first_idx)                           # after sorting by time
 #
-# Every dt hit keeps the idx of its dumpfile hit ("dumpfile_hit_idx") and gets its own idx: an up-counting number of
-# the dt hits, counted from 0 at the first dt hit of the file (first_idx = number of dt hits of the earlier chunks).
-# The dt hits stay in the order of the dumpfile hits (they are not sorted by time here).
+# Every dt hit keeps the idx of its dumpfile hit ("dumpfile_hit_idx"). Its own idx is given after the dt hits are
+# sorted by time: idx = row number in the dt hit file (counted from 0, without gaps), so the idx order is the time order.
 
 import numpy as np
 
@@ -78,10 +77,9 @@ def channel_arrays(table):
 
 ### the dt hits among dumpfile hits, as {branch: numpy array} with the branches of the dt hit schema
 # dumpfile_hits: {branch: array} with at least "ro_ch", "ch", "ts", "idx" (e.g. one chunk of the dumpfile hit file)
-# first_idx:     idx of the first dt hit of this chunk (= number of dt hits of the earlier chunks)
 # channels:      channel_table() (made once, not for every chunk)
 # excluded_cells: optional set of cells (sl, ly, wi) whose hits are left out (e.g. masked or dead wires)
-def dt_hits_from_dumpfile_hits(dumpfile_hits, first_idx, channels, excluded_cells=()):
+def dt_hits_from_dumpfile_hits(dumpfile_hits, channels, excluded_cells=()):
     is_dt_channel, values = channel_arrays(channels)
     ro_ch = dumpfile_hits["ro_ch"].astype(np.int64)
     ch = dumpfile_hits["ch"].astype(np.int64)
@@ -101,11 +99,17 @@ def dt_hits_from_dumpfile_hits(dumpfile_hits, first_idx, channels, excluded_cell
         for key in dt_hits:
             dt_hits[key] = dt_hits[key][~is_excluded]
 
-    n_dt_hits = len(dt_hits["ts"])
-    dt_hits["idx"] = np.arange(first_idx, first_idx + n_dt_hits, dtype=dt_hit_format.SCHEMA["idx"])
+    return dt_hits
 
-    # branches in the order of the schema
+### the dt hits with their idx (first_idx, first_idx + 1, ...), branches in the order of the dt hit schema
+# first_idx: number of dt hits written before (the idx is the row number in the dt hit file)
+def with_idx(dt_hits, first_idx):
+    n_dt_hits = len(dt_hits["ts"])
     ordered = {}
     for branch in dt_hit_format.SCHEMA:
-        ordered[branch] = dt_hits[branch]
+        if branch == "idx":
+            ordered[branch] = np.arange(first_idx, first_idx + n_dt_hits, dtype=dt_hit_format.SCHEMA["idx"])
+        else:
+            ordered[branch] = dt_hits[branch]
     return ordered
+
