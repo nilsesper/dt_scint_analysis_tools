@@ -99,6 +99,29 @@ def read_tree(path, tree, branches=None, start=None, stop=None, schema=None):
         native[branch] = array
     return native
 
+### names of the 1d histograms (TH1) in a file
+def histogram_names(path):
+    check_input_file(path)
+    names = []
+    with uproot.open(path) as f:
+        classnames = f.classnames()
+        for key in classnames:
+            if classnames[key].startswith("TH1"):
+                names.append(key.split(";")[0])
+    return names
+
+### a 1d histogram (TH1) of a file: (counts, edges, underflow, overflow, title)
+def read_histogram(path, name):
+    check_input_file(path)
+    with uproot.open(path) as f:
+        if name not in f:
+            raise KeyError(f"Histogram \"{name}\" not found in {path}")
+        histogram = f[name]
+        contents = histogram.values(flow=True)
+        edges = histogram.axis().edges()
+        title = histogram.member("fTitle").split(";")[0]  # "title;x axis;y axis" -> title
+    return contents[1:-1], edges, contents[0], contents[-1], title
+
 ### stop with an error if the tree in the file does not have the branches of the schema with the same data types
 def check_schema_of_file(path, tree, schema):
     file_schema = schema_of_tree(path, tree)
@@ -114,3 +137,4 @@ def check_schema_of_file(path, tree, schema):
                             f"{expected[0]}{list(expected[1]) if expected[1] else ''} in the schema")
     if len(problems) > 0:
         raise ValueError(f"Tree \"{tree}\" of {path} does not match the schema: " + "; ".join(problems))
+

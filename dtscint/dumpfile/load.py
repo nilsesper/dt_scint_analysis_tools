@@ -26,6 +26,10 @@ import numpy as np
 
 from dtscint.format.dumpfile_hit import FIELDS, SCHEMA
 
+# bx max value after which the hits are cut
+# this is done in order to protect oneself from bad assignments because the OC in the backend has already switched before the hit arrives there
+BX_MAX_ACCEPTED = 3500
+
 # -----------------------------------------
 # reading
 # -----------------------------------------
@@ -94,6 +98,20 @@ def hits_of_block(words, first_idx, timestamps):
     for branch in SCHEMA:
         ordered[branch] = hits[branch]
     return ordered
+
+### remove the hits with bx > bx_max: at the end of an orbit the backend may assign the orbit counter of the next orbit
+# (depending on the buffer occupancy), so these hits cannot be given a reliable timestamp.
+# Use it after hits_of_block: the orbit counter overflows are counted with all words, idx keeps the word numbers.
+# Returns the remaining hits and the number of removed hits.
+def remove_hits_after_bx(hits, bx_max=BX_MAX_ACCEPTED):
+    keep = hits["bx"] <= bx_max
+    n_removed = int(len(keep) - np.count_nonzero(keep))
+    if n_removed == 0:
+        return hits, 0
+    kept = {}
+    for branch in hits:
+        kept[branch] = hits[branch][keep]
+    return kept, n_removed
 
 ### number of lines of a file (read in pieces of 16 MB, for progress output or checks; not needed for read_blocks)
 def count_lines(path):

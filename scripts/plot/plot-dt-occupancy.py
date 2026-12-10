@@ -119,7 +119,7 @@ def main():
     log(f"[{label}] {len(connected_cells):,} of {n_cells:,} cells have a readout channel")
 
     ### unusual cells
-    unusual = occupancy.unusual_cells(counter.counts, connected_cells, args.low_fraction, args.high_factor)
+    unusual = occupancy.unusual_cells(counter.counts, connected_cells)
     log(f"[{label}] cells without hits ({len(unusual['no_hits'])}): {occupancy.cells_text(unusual['no_hits'])}")
     log(f"[{label}] cells below {args.low_fraction:g} x the SL median ({len(unusual['low'])}): {occupancy.cells_text(unusual['low'])}")
     log(f"[{label}] cells above {args.high_factor:g} x the SL median ({len(unusual['high'])}): {occupancy.cells_text(unusual['high'])}")

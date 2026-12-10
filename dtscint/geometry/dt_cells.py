@@ -8,8 +8,11 @@
 #     dt_cells.all_cells()               -> [(sl, ly, wi), ...]
 #     dt_cells.cell_box(sl, ly, wi)      -> (lower corner (x, y, z), size (x, y, z))
 #     dt_cells.measured_axis(sl)         -> X for phi superlayers (wires along y), Y for the theta superlayer (wires along x)
+#     dt_cells.cell_number(sl, ly, wi)   -> one number per cell (also for arrays of cells), see CELL_ARRAY_SHAPE
 # A cell is a box of cell_size; in a layer the cells of wires min_wi .. max_wi follow each other along the measured
 # axis without gaps, the cell of wire 0 starts at cell_0 (its lower corner).
+
+import numpy as np
 
 import dtscint.geometry.hardware as hardware
 
@@ -22,7 +25,7 @@ Z = 2
 MEASURED_AXIS = {"phi": X, "theta": Y}
 
 # upper limit of the wire numbers (size of arrays indexed by wire)
-MAX_WIRES = 64
+MAX_WIRES = 128
 
 # -----------------------------------------
 
@@ -66,3 +69,21 @@ def cell_box(sl, ly, wi):
 def superlayer_box(sl):
     superlayer = hardware.DT_CHAMBER["sls"][sl]
     return tuple(superlayer["pos"]), tuple(superlayer["size"])
+
+# -----------------------------------------
+# cell numbers: one number per cell, the same convention everywhere
+# -----------------------------------------
+# Arrays with one entry per cell have the shape CELL_ARRAY_SHAPE and are indexed [sl, ly, wi] (index 0 of sl unused).
+# cell_number(sl, ly, wi) is the position of the cell in such an array when it is flattened (array.reshape(-1)),
+# i.e. (sl * N_LY + ly) * MAX_WIRES + wi. It is used to count or sort hits by cell without a loop:
+#     counts = np.bincount(cell_number(sl, ly, wi), minlength=N_CELL_NUMBERS).reshape(CELL_ARRAY_SHAPE)
+
+N_SL = max(hardware.DT_CHAMBER["sls"].keys()) + 1                                          # superlayers 1, 2, 3 -> 4
+N_LY = max(max(sl["lys"].keys()) for sl in hardware.DT_CHAMBER["sls"].values()) + 1       # layers 0 - 3 -> 4
+CELL_ARRAY_SHAPE = (N_SL, N_LY, MAX_WIRES)
+N_CELL_NUMBERS = N_SL * N_LY * MAX_WIRES
+
+### the cell number of (sl, ly, wi); works for single values and for arrays (stops with an error if a value is too large)
+def cell_number(sl, ly, wi):
+    return np.ravel_multi_index((np.asarray(sl, dtype=np.int64), np.asarray(ly, dtype=np.int64), np.asarray(wi, dtype=np.int64)), CELL_ARRAY_SHAPE)
+

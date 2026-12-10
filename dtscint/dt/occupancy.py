@@ -16,9 +16,8 @@ import numpy as np
 import dtscint.format.timestamp as timestamp_format
 import dtscint.geometry.dt_cells as dt_cells
 
-# size of the count arrays: [sl, ly, wi]
-N_SL = 4
-N_LY = 4
+THRESHOLD_LOW_OCCUPANCY = 0.2
+THRESHOLD_HIGH_OCCUPANCY = 5.0
 
 # -----------------------------------------
 # counting
@@ -28,19 +27,16 @@ N_LY = 4
 class CellCounter:
 
     def __init__(self):
-        self.counts = np.zeros((N_SL, N_LY, dt_cells.MAX_WIRES), dtype=np.int64)
+        self.counts = np.zeros(dt_cells.CELL_ARRAY_SHAPE, dtype=np.int64)  # [sl, ly, wi]
         self.ts_first = None  # smallest timestamp (TU) so far
         self.ts_last = None   # largest timestamp (TU) so far
 
-    ### count the hits of one chunk: one flat cell number per hit, counted with bincount (no loop over the hits)
+    ### count the hits of one chunk: one cell number per hit, counted with bincount (no loop over the hits)
     def add(self, dt_hits):
-        sl = dt_hits["sl"].astype(np.int64)
-        ly = dt_hits["ly"].astype(np.int64)
-        wi = dt_hits["wi"].astype(np.int64)
-        if len(sl) == 0:
+        if len(dt_hits["sl"]) == 0:
             return
-        flat_cell = (sl * N_LY + ly) * dt_cells.MAX_WIRES + wi
-        self.counts += np.bincount(flat_cell, minlength=self.counts.size).reshape(self.counts.shape)
+        cells = dt_cells.cell_number(dt_hits["sl"], dt_hits["ly"], dt_hits["wi"])
+        self.counts += np.bincount(cells, minlength=dt_cells.N_CELL_NUMBERS).reshape(dt_cells.CELL_ARRAY_SHAPE)
         ts_min, ts_max = np.amin(dt_hits["ts"]), np.amax(dt_hits["ts"])
         self.ts_first = ts_min if self.ts_first is None else min(self.ts_first, ts_min)
         self.ts_last = ts_max if self.ts_last is None else max(self.ts_last, ts_max)
@@ -49,7 +45,7 @@ class CellCounter:
     def duration_s(self):
         if self.ts_first is None:
             return 0.0
-        return (float(self.ts_last) - float(self.ts_first)) * timestamp_format.TU_NS * 1e-9
+        return (float(self.ts_last) - float(self.ts_first)) * timestamp_format.TU_S
 
     ### hits per second of every cell (array [sl, ly, wi]); zeros if the duration is 0
     def rates(self):
@@ -66,7 +62,7 @@ class CellCounter:
 # values:          array [sl, ly, wi] (counts or rates)
 # connected_cells: set of (sl, ly, wi) which have a readout channel; only these are checked
 # returns {"no_hits": [...], "low": [...], "high": [...]}, each a list of (sl, ly, wi)
-def unusual_cells(values, connected_cells, low_fraction=0.2, high_factor=5.0):
+def unusual_cells(values, connected_cells, low_fraction=THRESHOLD_LOW_OCCUPANCY, high_factor=THRESHOLD_HIGH_OCCUPANCY):
     result = {"no_hits": [], "low": [], "high": []}
     for sl in dt_cells.superlayers():
         cells = [cell for cell in dt_cells.all_cells() if cell[0] == sl and cell in connected_cells]

@@ -62,6 +62,22 @@ class RootWriter:
     def close(self):
         self.file.close()
 
+    ### a 1d histogram (TH1D) with fixed or variable bin edges; underflow / overflow are stored in the ROOT flow bins
+    def write_histogram(self, name, counts, edges, underflow=0, overflow=0, title=""):
+        counts = np.asarray(counts, dtype=np.float64)
+        edges = np.asarray(edges, dtype=np.float64)
+        if len(counts) != len(edges) - 1:
+            raise ValueError(f"Histogram \"{name}\": {len(counts)} bin contents for {len(edges)} edges")
+        contents = np.concatenate(([underflow], counts, [overflow])).astype(np.float64)  # ROOT stores the flow bins as well
+        centers = (edges[:-1] + edges[1:]) / 2
+        x_axis = uproot.writing.identify.to_TAxis(fName="xaxis", fTitle="", fNbins=len(counts), fXmin=edges[0], fXmax=edges[-1],
+                                                  fXbins=edges)
+        histogram = uproot.writing.identify.to_TH1x(
+            fName=name, fTitle=title, data=contents, fEntries=float(np.sum(contents)),
+            fTsumw=float(np.sum(counts)), fTsumw2=float(np.sum(counts)), fTsumwx=float(np.sum(counts * centers)),
+            fTsumwx2=float(np.sum(counts * centers**2)), fSumw2=contents.copy(), fXaxis=x_axis)
+        self.file[name] = histogram
+
     def __enter__(self):
         return self
 
