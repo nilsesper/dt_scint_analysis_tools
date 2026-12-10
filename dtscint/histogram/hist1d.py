@@ -206,4 +206,20 @@ def time_histogram(path, tree, branch, ts_first, ts_last, n_bins, chunk_size):
         overflow += chunk_overflow
     return counts, edges, entries, underflow, overflow
 
+### histogram filled chunk by chunk: counts, underflow, overflow
+class Histogram:
+    def __init__(self, edges):
+        self.edges = edges
+        self.counts = np.zeros(len(edges) - 1, dtype=np.int64)
+        self.underflow = 0
+        self.overflow = 0
+
+    def fill(self, values):
+        counts, _, _, _, underflow, overflow = calculate_histogram(values, self.edges)
+        self.counts += counts
+        self.underflow += underflow
+        self.overflow += overflow
+
+    def total(self):
+        return int(np.sum(self.counts)) + self.underflow + self.overflow
 

@@ -3,7 +3,7 @@
 ###########################################
 
 import numpy as np
-from dtscint.format.definitions import DTYPES
+from dtscint.format.definition import DTYPES
 
 ### root file schema
 
