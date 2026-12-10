@@ -15,6 +15,10 @@ N_LAYERS = 4
 
 # column dtypes for this tree
 SCHEMA = {
+    # meantimer (dt/meantimer.py): the formula (laterality) of the shape with the smallest |D - expected|
+    "mt_formula": np.uint8,                        # index of the formula in meantimer.MEANTIMER_FORMULAS[shape name]
+    "mt_residual": np.float64,                     # (D - expected) / formula_scale of this formula (ns)
+    # channel
     "sl": DTYPES["sl"],
     "pat_type": np.uint8,                          # index of the shape in dt/sl_pattern.py SHAPES
     "wi": (DTYPES["wi"], (N_LAYERS,)),             # wire of layer 0-3
@@ -22,4 +26,6 @@ SCHEMA = {
     # referencing
     "idx": DTYPES["idx"],                          # row number of the pattern
     "dt_hit_idx": (DTYPES["idx"], (N_LAYERS,)),    # idx (= row number) of the dt hit of layer 0-3 in the dt hit file
+    "group_idx": DTYPES["idx"],                    # hit group of the 4 dt hits (all in the same group)
 }
+

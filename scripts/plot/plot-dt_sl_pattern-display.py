@@ -20,11 +20,12 @@ import dtscint.plot.utils as plot_utils
 plot_utils.setup_backend(show_plots="--show_plots" in sys.argv)
 import matplotlib.pyplot as plt
 
+import dtscint.dt.meantimer as meantimer
 import dtscint.dt.sl_pattern as sl_pattern
 import dtscint.format.dt_hit as dt_hit_format
 import dtscint.format.dt_sl_pattern as sl_pattern_format
 import dtscint.format.timestamp as timestamp_format
-import dtscint.plot.dt_sl_pattern as sl_pattern_display
+import dtscint.plot.dt_sl_pattern as dt_sl_pattern_plot
 import dtscint.rootfile.load as root_load
 from dtscint.terminal.output import log
 
@@ -127,8 +128,6 @@ def main():
                         help="random choice: only patterns of this shape (" + ", ".join(f"{i} = {s['name']}" for i, s in enumerate(sl_pattern.SHAPES)) + ")")
     parser.add_argument("--min_competitors", type=int, default=0, help="random choice: only patterns with at least this number of competing patterns")
     parser.add_argument("--window_tu", type=int, default=1500, help="dt hits drawn: this time (TU) before the first and after the last hit of the pattern")
-    parser.add_argument("--ts_window", type=str, choices=list(sl_pattern.TS_WINDOWS.keys()), default="free_vd",
-                        help="time window of the pattern search (drawn as band; use the one the patterns were made with)")
     parser.add_argument("--n_wires_around", type=int, default=4, help="wires drawn on each side of the anchor wire")
     plot_utils.add_plot_arguments(parser)
     args = parser.parse_args()
@@ -147,20 +146,22 @@ def main():
         competitors = competitors_of(args.patterns_file, pattern, n_patterns)
         hits = hits_around(args.hits_file, pattern, args.window_tu, n_hits)
         fig, (ax_cells, ax_time) = plt.subplots(2, 1, figsize=(14, 8.5), layout="constrained", gridspec_kw={"height_ratios": [1, 1.4]})
-        mappable = sl_pattern_display.draw_pattern(ax_cells, ax_time, pattern, hits, competitors, sl_pattern.TS_WINDOWS[args.ts_window],
+        mappable = dt_sl_pattern_plot.draw_pattern(ax_cells, ax_time, pattern, hits, competitors, sl_pattern.TS_WINDOW_TU,
                                         args.n_wires_around)
         fig.colorbar(mappable, ax=[ax_cells, ax_time], location="bottom", shrink=0.5, aspect=40, label="ts - ts(anchor) [ns]")
-        shown = "" if len(competitors) <= sl_pattern_display.MAX_COMPETITORS_DRAWN else f", {sl_pattern_display.MAX_COMPETITORS_DRAWN} drawn"
+        shown = "" if len(competitors) <= dt_sl_pattern_plot.MAX_COMPETITORS_DRAWN else f", {dt_sl_pattern_plot.MAX_COMPETITORS_DRAWN} drawn"
         ts_anchor = int(pattern["ts"][sl_pattern.ANCHOR_LAYER])
-        fig.suptitle(f"{file_name}: {sl_pattern_display.pattern_label(pattern)}, SL {pattern['sl']}, {len(competitors)} competing patterns{shown}\n"
+        formula = meantimer.MEANTIMER_FORMULAS[sl_pattern.SHAPES[pattern["pat_type"]]["name"]][int(pattern["mt_formula"])]
+        fig.suptitle(f"{file_name}: {dt_sl_pattern_plot.pattern_label(pattern)}, SL {pattern['sl']}, hit group {int(pattern['group_idx'])}, "
+                     f"{len(competitors)} competing patterns{shown}\n"
                      f"anchor ts = {ts_anchor:,} TU ({ts_anchor * timestamp_format.TU_S:.6f} s), "
-                     f"{len(hits['ts'])} dt hits within {args.window_tu} TU", fontsize=11)
+                     f"{len(hits['ts'])} dt hits within {args.window_tu} TU, "
+                     f"meantimer: {formula['lateralities']} residual {pattern['mt_residual']:.1f} ns", fontsize=11)
         plot_utils.save_figure(fig, f"{file_name}_pattern_{pattern['idx']}", args, subdir=SUBDIR)
-        log(f"[{label}] {sl_pattern_display.pattern_label(pattern)}: SL {pattern['sl']}, {len(competitors)} competitors, {len(hits['ts'])} hits")
+        log(f"[{label}] {dt_sl_pattern_plot.pattern_label(pattern)}: SL {pattern['sl']}, {len(competitors)} competitors, {len(hits['ts'])} hits")
 
     plot_utils.show_figures(args)
     log(f"[{label}] DONE.")
 
 if __name__ == "__main__":
     main()
-

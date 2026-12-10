@@ -20,16 +20,15 @@ from dtscint.terminal.output import log
 # ---------------------------------------------------------------
 
 # branches of the dt hits which are needed
-INPUT_BRANCHES = ["ts", "sl", "ly", "wi", "idx"]
+INPUT_BRANCHES = ["ts", "sl", "ly", "wi", "idx", "group_idx"]
 
 def main():
     parser = argparse.ArgumentParser(description="Find superlayer hit patterns in dt hits.")
     parser.add_argument("--input_file", type=str, required=True, help="input file path: dt hits (.root) of root-to-dt_hit.py")
     parser.add_argument("--output_file", type=str, required=True, help="output file path: sl patterns (.root)")
-    parser.add_argument("--ts_window", type=str, choices=list(sl_pattern.TS_WINDOWS.keys()), default="fixed_vd", # free_vd
-                        help="largest time difference between the hits of a pattern: \"free_vd\" = wide window for fits with free "
-                             "drift velocity, \"fixed_vd\" = for fits with the nominal drift velocity (dt/drift.py)")
-    parser.add_argument("--dead_time_tu", type=int, default=50, # 600   # make 50 TDC units ~ 40 ns dead time
+    parser.add_argument("--ts_window", type=int, default=sl_pattern.TS_WINDOW_TU,
+                        help="largest time difference between the hits of a pattern")
+    parser.add_argument("--dead_time_tu", type=int, default=0, # 600
                         help="dead time of a cell after a hit (TU, 1 TU = 25/32 ns); 0: no dead time cut")
     parser.add_argument("--chunk_size", type=int, default=5_000_000, help="number of dt hits read and processed at once")
     args = parser.parse_args()
@@ -37,14 +36,13 @@ def main():
     label = "dt hits -> sl patterns"
     root_load.check_input_file(args.input_file)
     n_rows = root_load.number_of_rows(args.input_file, dt_hit_format.TREE)
-    ts_window = sl_pattern.TS_WINDOWS[args.ts_window]
     log(f"[{label}] START \"{args.input_file}\" ({n_rows:,} dt hits) -> \"{args.output_file}\", chunks of {args.chunk_size:,} rows")
-    log(f"[{label}] time window {args.ts_window}: {ts_window:.1f} TU, dead time {args.dead_time_tu} TU, "
+    log(f"[{label}] time window {args.ts_window:.1f} TU, dead time {args.dead_time_tu} TU, "
         f"{len(sl_pattern.SHAPES)} pattern shapes")
 
     t_start = time.perf_counter()
     cut = dead_time.DeadTimeCut(args.dead_time_tu)
-    finder = sl_pattern.PatternFinder(ts_window)
+    finder = sl_pattern.PatternFinder(args.ts_window)
     n_chunks = (n_rows + args.chunk_size - 1) // args.chunk_size
     with root_save.RootWriter(args.output_file) as output:
         output.create_tree(sl_pattern_format.TREE, sl_pattern_format.SCHEMA)

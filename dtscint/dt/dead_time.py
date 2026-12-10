@@ -16,6 +16,8 @@ import numpy as np
 
 import dtscint.geometry.dt_cells as dt_cells
 
+DT_HIT_DEAD_TIME = 64 # TU, i.e. approx. 50 ns
+
 class DeadTimeCut:
 
     def __init__(self, dead_time_tu):

@@ -24,5 +24,12 @@ SCHEMA = {
     # referencing
     "idx": DTYPES["idx"],
     "dumpfile_hit_idx": DTYPES["idx"],
+    "group_idx": DTYPES["idx"], # hit group: hits of the whole chamber without a gap > HIT_GROUP_GAP_TU (dt/hit_group.py)
 }
+
+### hit grouping
+
+# a new hit group starts after a gap of more than this between two consecutive dt hits of the chamber (TU): 2 us
+HIT_GROUP_GAP_TU = 2560
+
 

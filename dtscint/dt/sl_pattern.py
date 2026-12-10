@@ -1,29 +1,7 @@
 ###########################################
 ### DT SUPERLAYER PATTERNS: 4 hits of one superlayer from one muon
 ###########################################
-# A pattern shape gives the 4 cells (one per layer) a muon can cross in a superlayer, by the wire of every layer
-# relative to the wire of layer 3 ("rel_wis"). The wires of layers 0 and 2 are half a cell to the right of the wires
-# of layers 1 and 3 (in all superlayers). Cells of the shapes = O, layer 3 on top:
-#
-# ly  [+a]                         [-a]
-# 3   | - | - | O | - | - |        | - | - | O | - | - |
-# 2     | - | - | O | - | - |        | - | O | - | - | - |
-# 1   | - | - | O | - | - |        | - | - | O | - | - |
-# 0     | - | - | O | - | - |        | - | O | - | - | - |
-#
-# ly  [+b]                         [-b]
-# 3   | - | - | O | - | - |        | - | - | O | - | - |
-# 2     | - | O | - | - | - |        | - | - | O | - | - |
-# 1   | - | - | O | - | - |        | - | - | O | - | - |
-# 0     | - | - | O | - | - |        | - | O | - | - | - |
-#
-# ly  [+c]                         [-c]
-# 3   | - | - | O | - | - |        | - | - | O | - | - |
-# 2     | - | - | O | - | - |        | - | O | - | - | - |
-# 1   | - | - | - | O | - |        | - | O | - | - | - |
-# 0     | - | - | O | - | - |        | - | O | - | - | - |
-#
-# (the wider shapes +d / -d are not used: they cannot distinguish the lateralities rrll and llrr)
+# A pattern: 4 hits, one in each cell of a pattern shape (dt/sl_pattern_shapes.py SHAPES, with sketches of the cells).
 #
 # Pattern: every set of 4 hits, one in each cell of a shape, with max(ts) - min(ts) <= ts_window. All combinations are
 # found, also when a cell has several hits within the window (e.g. a second hit shortly after the first one): each one
@@ -47,17 +25,22 @@
 # anchors not searched yet wait for the next chunk. So the result does not depend on the chunk size:
 #
 #     finder = sl_pattern.PatternFinder(ts_window)
-#     for chunk in ...:                         # dt hits with "ts", "sl", "ly", "wi", "idx", sorted by time
+#     for chunk in ...:                         # dt hits with "ts", "sl", "ly", "wi", "idx", "group_idx", sorted by time
 #         patterns = finder.add(chunk)          # {branch: array} with the branches of format/dt_sl_pattern.py
 #     patterns = finder.flush()                 # the patterns of the last anchors, at the end
 #
 # The patterns come sorted by the idx of their anchor (hit of layer 3), then pat_type, then the idx of the hits of
-# layer 0, 1, 2.
+# layer 0, 1, 2. Every pattern gets the hit group (group_idx) of its hits; the time window has to be smaller than the gap
+# between the hit groups (format/dt_hit.py HIT_GROUP_GAP_TU), so the 4 hits of a pattern are always in the same group.
+# The meantimer (dt/meantimer.py) of every pattern is stored as well: the formula of its shape with the smallest
+# |D - expected| (mt_formula) and this residual (mt_residual, ns), for the selection of the patterns later.
 
 import itertools
 import numpy as np
 
 import dtscint.dt.drift as drift
+import dtscint.dt.meantimer as meantimer
+import dtscint.dt.sl_pattern_shapes as sl_pattern_shapes
 import dtscint.format.dt_sl_pattern as sl_pattern_format
 import dtscint.geometry.dt_cells as dt_cells
 
@@ -65,39 +48,12 @@ import dtscint.geometry.dt_cells as dt_cells
 # pattern shapes
 # -----------------------------------------
 
-# pat_type = index in this list
-#   "rel_wis":      wire of layer 0, 1, 2, 3 relative to the wire of layer 3
-#   "lateralities": possible lateralities of the hits of layer 0, 1, 2, 3: -1 = track at smaller position than the
-#                   wire (left in the sketches), +1 = larger position (right)
-#   "alpha_range":  allowed track angle (rad) in the fit
-SHAPES = [
-    {"name": "+a", "rel_wis": [0, 0, 0, 0],
-     "lateralities": [[-1, 1, -1, -1], [-1, 1, -1, 1], [1, 1, -1, -1], [1, 1, -1, 1]],      # lrll lrlr rrll rrlr
-     "alpha_range": (-1.0164888305933455, 0.4939413689195812)},
-    {"name": "-a", "rel_wis": [-1, 0, -1, 0],
-     "lateralities": [[1, -1, 1, 1], [1, -1, 1, -1], [-1, -1, 1, 1], [-1, -1, 1, -1]],      # rlrr rlrl llrr llrl
-     "alpha_range": (-0.4939413689195812, 1.0164888305933455)},
-    {"name": "+b", "rel_wis": [0, 0, -1, 0],
-     "lateralities": [[1, 1, 1, -1], [-1, 1, 1, -1], [-1, -1, 1, -1]],                      # rrrl lrrl llrl
-     "alpha_range": (-1.0164888305933455, 0.0)},
-    {"name": "-b", "rel_wis": [-1, 0, 0, 0],
-     "lateralities": [[-1, -1, -1, 1], [1, -1, -1, 1], [1, 1, -1, 1]],                      # lllr rllr rrlr
-     "alpha_range": (0.0, 1.0164888305933455)},
-    {"name": "+c", "rel_wis": [0, 1, 0, 0],
-     "lateralities": [[1, -1, -1, -1], [1, -1, -1, 1], [1, -1, 1, 1]],                      # rlll rllr rlrr
-     "alpha_range": (-1.0164888305933455, 0.0)},
-    {"name": "-c", "rel_wis": [-1, -1, -1, 0],
-     "lateralities": [[-1, 1, 1, 1], [-1, 1, 1, -1], [-1, 1, -1, -1]],                      # lrrr lrrl lrll
-     "alpha_range": (0.0, 1.0164888305933455)},
-]
+# the pattern shapes (dt/sl_pattern_shapes.py), pat_type = index in this list
+SHAPES = sl_pattern_shapes.SHAPES
 N_LAYERS = sl_pattern_format.N_LAYERS
 
-### largest time difference between the hits of a pattern (TU)
-# "fixed_vd": for fits with the nominal drift velocity, "free_vd": for fits with free drift velocity (wider)
-TS_WINDOWS = {
-    "fixed_vd": drift.MAX_DRIFT_TIME_TU + drift.T0_TOLERANCE_TU,
-    "free_vd": drift.MAX_DRIFT_TIME_VD_MIN_TU + drift.T0_TOLERANCE_TU,
-}
+### largest time difference between the hits of a pattern (TU): the largest drift time (dt/drift.py, 597 TU)
+TS_WINDOW_TU = drift.MAX_DRIFT_TIME_TU
 
 # -----------------------------------------
 # pattern search
@@ -127,8 +83,8 @@ def find_candidates(anchor_ts, anchor_cell, ts, ts_window, hits_by_cell, cell_st
     first = np.zeros(len(anchor_ts), dtype=np.int64)
     count = np.zeros(len(anchor_ts), dtype=np.int64)
     for c in np.unique(anchor_cell[anchor_cell >= 0]):
-        of_cell = (anchor_cell == c)                                       # the anchors which need cell c
-        cell_hits = hits_by_cell[cell_start[c] : cell_start[c] + cell_count[c]]
+        of_cell = anchor_cell == c                                       # the anchors which need cell c
+        cell_hits = hits_by_cell[cell_start[c]:cell_start[c] + cell_count[c]]
         cell_ts = ts[cell_hits]                                          # sorted by time
         lower = np.searchsorted(cell_ts, anchor_ts[of_cell] - ts_window, side="left")    # first hit at >= ts - window
         upper = np.searchsorted(cell_ts, anchor_ts[of_cell] + ts_window, side="right")   # first hit at > ts + window
@@ -168,9 +124,9 @@ def find_patterns_in_superlayer(ly, wi, ts, ts_window, may_be_anchor):
         only_one = np.ones(len(anchors), dtype=bool)
         too_many = np.zeros(len(anchors), dtype=bool)
         for pattern_ly in other_layers:
-            has_all &= (count[pattern_ly] >= 1)
-            only_one &= (count[pattern_ly] == 1)
-            too_many |= (count[pattern_ly] > MAX_CANDIDATES_PER_CELL)
+            has_all &= count[pattern_ly] >= 1
+            only_one &= count[pattern_ly] == 1
+            too_many |= count[pattern_ly] > MAX_CANDIDATES_PER_CELL
         n_skipped += int(np.count_nonzero(has_all & too_many))
         has_all &= ~too_many
 
@@ -186,7 +142,7 @@ def find_patterns_in_superlayer(ly, wi, ts, ts_window, may_be_anchor):
         for a in np.flatnonzero(has_all & ~only_one):
             candidates = []
             for pattern_ly in other_layers:
-                candidates.append(hits_by_cell[first[pattern_ly][a] : first[pattern_ly][a] + count[pattern_ly][a]])
+                candidates.append(hits_by_cell[first[pattern_ly][a]:first[pattern_ly][a] + count[pattern_ly][a]])
             for combination in itertools.product(*candidates):
                 pattern = np.zeros(N_LAYERS, dtype=np.int64)
                 pattern[ANCHOR_LAYER] = anchors[a]
@@ -197,7 +153,7 @@ def find_patterns_in_superlayer(ly, wi, ts, ts_window, may_be_anchor):
 
         # the 4 hits close in time
         pattern_ts = ts[positions]
-        in_window = (np.amax(pattern_ts, axis=1) - np.amin(pattern_ts, axis=1) <= ts_window)
+        in_window = np.amax(pattern_ts, axis=1) - np.amin(pattern_ts, axis=1) <= ts_window
         found_pat_type.append(np.full(np.count_nonzero(in_window), pat_type, dtype=np.int64))
         found_positions.append(positions[in_window])
 
@@ -205,14 +161,14 @@ def find_patterns_in_superlayer(ly, wi, ts, ts_window, may_be_anchor):
     positions = np.concatenate(found_positions)
     return pat_type, positions, n_skipped
 
-### patterns of the dt hits of all superlayers (hits sorted by time, with "ts", "sl", "ly", "wi", "idx")
+### patterns of the dt hits of all superlayers (hits sorted by time, with "ts", "sl", "ly", "wi", "idx", "group_idx")
 # may_be_anchor: bool array, the hits of layer 3 whose patterns are searched (None: all)
 # returns ({branch: array} with the branches of the pattern schema except idx, number of skipped (anchor, shape));
 # the patterns are sorted by the idx of their anchor (hit of layer 3), then pat_type, then the idx of the hits of layer 0, 1, 2
 def find_patterns(dt_hits, ts_window, may_be_anchor=None):
     if may_be_anchor is None:
         may_be_anchor = np.ones(len(dt_hits["ts"]), dtype=bool)
-    columns = {"sl": [], "pat_type": [], "wi": [], "ts": [], "dt_hit_idx": []}
+    columns = {"sl": [], "pat_type": [], "wi": [], "ts": [], "dt_hit_idx": [], "group_idx": []}
     n_skipped = 0
     for sl in dt_cells.superlayers():
         in_sl = np.flatnonzero(dt_hits["sl"] == sl)
@@ -225,12 +181,21 @@ def find_patterns(dt_hits, ts_window, may_be_anchor=None):
         columns["wi"].append(dt_hits["wi"][rows].reshape(-1, N_LAYERS))
         columns["ts"].append(dt_hits["ts"][rows].reshape(-1, N_LAYERS))
         columns["dt_hit_idx"].append(dt_hits["idx"][rows].reshape(-1, N_LAYERS))
+        # hit group: the same for all 4 hits (the time window is smaller than the gap between the groups)
+        hit_groups = dt_hits["group_idx"][rows].reshape(-1, N_LAYERS)
+        if np.any(hit_groups != hit_groups[:, :1]):
+            raise ValueError("A pattern has hits of different hit groups: the time window of the pattern search has to be "
+                             "smaller than the gap between the hit groups (format/dt_hit.py HIT_GROUP_GAP_TU)")
+        columns["group_idx"].append(hit_groups[:, 0])
     patterns = {}
     for branch in columns:
         dtype = sl_pattern_format.SCHEMA[branch]
         if isinstance(dtype, tuple):
             dtype = dtype[0]
         patterns[branch] = np.concatenate(columns[branch]).astype(dtype)
+    # meantimer: best formula of the shape and its residual
+    patterns["mt_formula"], patterns["mt_residual"] = meantimer.best_formula(patterns["ts"], patterns["pat_type"])
+    patterns["mt_formula"] = patterns["mt_formula"].astype(sl_pattern_format.SCHEMA["mt_formula"])
     hit_idx = patterns["dt_hit_idx"]
     order = np.lexsort((hit_idx[:, 2], hit_idx[:, 1], hit_idx[:, 0], patterns["pat_type"], hit_idx[:, ANCHOR_LAYER]))
     for branch in patterns:
@@ -315,5 +280,3 @@ class PatternFinder:
         for branch in sl_pattern_format.SCHEMA:
             ordered[branch] = patterns[branch]
         return ordered
-
-
