@@ -7,6 +7,10 @@ from dtscint.format.definitions import DTYPES
 
 ### root file schema
 
+# root tree name
+TREE = "dt_hit"
+
+# column dtypes for this tree
 SCHEMA = {
     # timestamp
     "ts": DTYPES["ts"],

@@ -131,6 +131,9 @@ class TimestampBuilder:
         oc = fields["oc"].astype(np.int64)
         if len(oc) == 0:
             return np.zeros(0, dtype=np.int64)
+        if np.amax(oc) >= self.orbit_counter_range:
+            raise ValueError(f"Orbit counter {np.amax(oc):,} found, but the orbit counter range is {self.orbit_counter_range:,}: "
+                             f"set orbit_counter_range to the range of the setup")
         if self.last_oc is None:
             self.last_oc = oc[0]
         previous_oc = np.concatenate(([self.last_oc], oc[:-1]))  # orbit counter of the word before each word

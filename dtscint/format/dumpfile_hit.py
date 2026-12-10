@@ -27,6 +27,10 @@ OC_JUMP_FOR_OVERFLOW = 10_000 #50_000
 
 ### root file schema
 
+# root tree name
+TREE = "dumpfile_hit"
+
+# column dtypes for this tree
 SCHEMA = {
     # raw timestamp
     "tdc": DTYPES["tdc"],
