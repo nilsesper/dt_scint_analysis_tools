@@ -39,7 +39,7 @@ class RootWriter:
         directory = os.path.dirname(os.path.abspath(path))
         os.makedirs(directory, exist_ok=True)
         self.path = path
-        self.file = uproot.recreate(path)
+        self.file = uproot.recreate(path, compression=uproot.LZ4(1))
         self.schemas = {}  # {tree name: schema} of the trees created so far
 
     ### create an empty tree with the branches and data types of the schema

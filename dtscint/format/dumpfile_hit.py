@@ -23,7 +23,9 @@ BX_PER_ORBIT = 3564
 ORBIT_COUNTER_RANGE = 2**16 #2**26
 # the orbit counter has overflowed when it jumps back by more than this (smaller jumps back: hits slightly out of order)
 OC_JUMP_FOR_OVERFLOW = 10_000 #50_000
-
+# range of the raw channel numbers (6 bit ro_ch, 8 bit ch of the data word)
+N_RO_CH = 2**6
+N_CH = 2**8
 
 ### root file schema
 

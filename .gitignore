@@ -1,5 +1,6 @@
 example_dump/
 example_root/
+example_plots/
 __pycache__/
 *.py[cod]
 .vscode/
