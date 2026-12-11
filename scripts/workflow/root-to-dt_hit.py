@@ -16,7 +16,7 @@ import argparse
 import time
 
 import dtscint.dt.dead_time as dead_time
-import dtscint.dt.hit as hit
+import dtscint.dt.hit as dt_hit
 import dtscint.dt.hit_group as hit_group
 import dtscint.format.dt_hit as dt_hit_format
 import dtscint.format.dumpfile_hit as dumpfile_format
@@ -35,7 +35,7 @@ INPUT_BRANCHES = ["ts", "ro_ch", "ch", "idx"]
 def write_sorted_hits(sorted_hits, first_idx, cut, grouper, output):
     kept_hits = cut.add(sorted_hits)
     kept_hits["group_idx"] = grouper.add(kept_hits["ts"])
-    final_hits = hit.with_idx(kept_hits, first_idx)
+    final_hits = dt_hit.with_idx(kept_hits, first_idx)
     output.append(dt_hit_format.TREE, final_hits)
     return len(final_hits["idx"])
 
@@ -44,7 +44,7 @@ def main():
     parser.add_argument("--input_file", type=str, required=True, help="input file path: dumpfile hits (.root)")
     parser.add_argument("--output_file", type=str, required=True, help="output file path: dt hits (.root)")
     parser.add_argument("--dead_time_tu", type=int, default=dead_time.DT_HIT_DEAD_TIME,
-                        help="dead time of a cell after a hit (TU, 1 TU = 25/32 ns; 64 TU = 50 ns); 0: no dead time cut")
+                        help="dead time of a cell after a hit (TU, 1 TU = 25/32 ns); 0: no dead time cut")
     parser.add_argument("--chunk_size", type=int, default=5_000_000, help="number of dumpfile hits read and processed at once")
     args = parser.parse_args()
 
@@ -53,7 +53,7 @@ def main():
     n_rows = root_load.number_of_rows(args.input_file, dumpfile_format.TREE)
     log(f"[{label}] START \"{args.input_file}\" ({n_rows:,} dumpfile hits) -> \"{args.output_file}\", chunks of {args.chunk_size:,} rows")
 
-    channels = hit.channel_table()
+    channels = dt_hit.channel_table()
     log(f"[{label}] readout mapping: {len(channels):,} OBDT channels connected to a cell")
 
     t_start = time.perf_counter()
@@ -69,7 +69,7 @@ def main():
             start = i_chunk * args.chunk_size
             stop = min(start + args.chunk_size, n_rows)
             dumpfile_hits = root_load.read_tree(args.input_file, dumpfile_format.TREE, branches=INPUT_BRANCHES, start=start, stop=stop)
-            dt_hits = hit.dt_hits_from_dumpfile_hits(dumpfile_hits, channels)
+            dt_hits = dt_hit.dt_hits_from_dumpfile_hits(dumpfile_hits, channels)
             n_selected += len(dt_hits["ts"])
             # the dt hits which are final (sorted)
             n_written = write_sorted_hits(sorter.add(dt_hits), n_dt_hits, cut, grouper, output)
